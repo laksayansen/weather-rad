@@ -1,0 +1,25 @@
+Put one photo per city in this folder, using exactly these names:
+
+vancouver.jpg
+mexico-city.jpg
+toronto.jpg
+new-york.jpg
+buenos-aires.jpg
+sao-paulo.jpg
+london.jpg
+paris.jpg
+lagos.jpg
+cape-town.jpg
+cairo.jpg
+moscow.jpg
+dubai.jpg
+mumbai.jpg
+bangkok.jpg
+jakarta.jpg
+seoul.jpg
+tokyo.jpg
+sydney.jpg
+
+Around 800px on the longest side, under 400 KB if possible.
+Then write each photographer + source in js/cities.js (the `credit` field).
+You can delete this text file once the photos are in.

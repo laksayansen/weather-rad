@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>weather.rad</title>
+  <meta name="description" content="Live radio from 19 cities. The weather in each city picks the music and changes the photos.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Bungee&family=Cairo:wght@600&family=Dela+Gothic+One&family=Do+Hyeon&family=El+Messiri:wght@600&family=Familjen+Grotesk:wght@400..700&family=Fredoka:wght@600&family=GFS+Didot&family=Jost:wght@500&family=Kanit:wght@600&family=League+Spartan:wght@800&family=Libre+Caslon+Display&family=Limelight&family=Monoton&family=Montserrat:wght@700&family=Pacifico&family=Plus+Jakarta+Sans:wght@700&family=Shrikhand&family=Tilt+Neon&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <header class="topbar">
+    <a class="wordmark" href="./" aria-label="weather.rad home">weather<span class="wordmark-dot">.</span>rad</a>
+    <p class="status" id="status" aria-live="polite">Getting live weather for 19 cities</p>
+    <nav class="nav" aria-label="Site">
+      <button class="nav-link" type="button" data-open="about">About</button>
+      <button class="nav-link" type="button" data-open="credits">Credits</button>
+    </nav>
+  </header>
+
+  <main class="stage" id="stage">
+    <div class="backdrop" id="backdrop" aria-hidden="true"></div>
+    <div class="ring" id="ring" aria-label="Cities, ordered west to east"></div>
+    <canvas class="sky" id="sky" aria-hidden="true"></canvas>
+
+    <section class="dial" id="dial" aria-live="polite">
+      <svg class="glyph" viewBox="0 0 64 26" aria-hidden="true">
+        <ellipse class="orbit orbit-1" cx="32" cy="13" rx="30" ry="11"/>
+        <ellipse class="orbit orbit-2" cx="32" cy="13" rx="20" ry="11"/>
+        <ellipse class="orbit orbit-3" cx="32" cy="13" rx="9" ry="11"/>
+      </svg>
+      <p class="freq" id="freq">87.5–107.5 FM</p>
+      <h1 class="city" id="cityName">Pick a city</h1>
+      <p class="conditions" id="conditions">Click a photo to hear live radio from that city. The weather there picks the music.</p>
+      <p class="rule" id="rule">Drag to spin the dial.</p>
+    </section>
+  </main>
+
+  <footer class="player" id="player">
+    <div class="station">
+      <span class="onair" aria-hidden="true"></span>
+      <div class="station-text">
+        <p class="station-name" id="stationName">Nothing playing</p>
+        <p class="station-meta" id="stationMeta">Choose a city to start</p>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button class="btn" id="playBtn" type="button" disabled>Pause</button>
+      <button class="btn" id="skipBtn" type="button" disabled>Next station</button>
+    </div>
+
+    <div class="levels">
+      <label class="volume">Volume
+        <input type="range" id="volume" min="0" max="1" step="0.01" value="0.8">
+      </label>
+      <label class="toggle">
+        <input type="checkbox" id="ambience" checked>
+        Weather sound
+      </label>
+    </div>
+
+    <div class="moods" id="moods" role="group" aria-label="Music">
+      <span class="moods-label">Music</span>
+    </div>
+  </footer>
+
+  <dialog class="panel" id="about" aria-labelledby="aboutTitle">
+    <h2 id="aboutTitle">About weather.rad</h2>
+    <p>weather.rad plays a live station from one of 19 cities. The weather in that city right now picks the music and changes how the city looks.</p>
+
+    <h3>How the dial works</h3>
+    <p>The cities run west to east around the ring, from Vancouver to Sydney. Each city’s frequency comes from its longitude, so the FM band reads like a map of the world.</p>
+
+    <h3>What the weather changes</h3>
+    <dl class="mapping">
+      <dt>Photos</dt><dd>Sun warms a city, clouds flatten it, rain greys and softens it, night darkens it. Every photo shows its own city’s weather.</dd>
+      <dt>Motion</dt><dd>Wind speed sets how fast the ring turns. Rain, snow, fog and storms fall across the screen.</dd>
+      <dt>Sound</dt><dd>Rain and wind are mixed under the radio at the strength they are outside.</dd>
+      <dt>Music</dt><dd>Clear days play pop, clear nights play lounge, clouds play indie, fog plays ambient, rain plays jazz, snow plays classical and storms play rock. Pick a different style under the player to override it.</dd>
+      <dt>Colour</dt><dd>Each style of music has its own colour.</dd>
+      <dt>Type</dt><dd>Each city has its own typeface, chosen for something the city is known for. The list is on the Credits page.</dd>
+    </dl>
+    <p class="fine">Weather updates every 10 minutes. Stations are found live, so what you hear changes every time.</p>
+    <form method="dialog"><button class="btn" type="submit">Close</button></form>
+  </dialog>
+
+  <dialog class="panel" id="credits" aria-labelledby="creditsTitle">
+    <h2 id="creditsTitle">Credits</h2>
+    <h3>Data</h3>
+    <ul class="credit-list">
+      <li>Weather: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>, licensed under CC BY 4.0</li>
+      <li>Radio stations: <a href="https://www.radio-browser.info/" target="_blank" rel="noopener">Radio Browser</a>, a free community directory. Streams belong to their broadcasters.</li>
+    </ul>
+    <h3>Photos</h3>
+    <ul class="credit-list" id="photoCredits"></ul>
+    <h3>Type</h3>
+    <p>All fonts are from Google Fonts, under the SIL Open Font License. The interface uses Familjen Grotesk. Each city uses:</p>
+    <ul class="credit-list" id="fontCredits"></ul>
+    <form method="dialog"><button class="btn" type="submit">Close</button></form>
+  </dialog>
+
+  <div class="grain" aria-hidden="true"></div>
+  <audio id="audio" preload="none"></audio>
+
+  <script src="js/cities.js"></script>
+  <script src="js/weather.js"></script>
+  <script src="js/radio.js"></script>
+  <script src="js/theme.js"></script>
+  <script src="js/sky.js"></script>
+  <script src="js/sound.js"></script>
+  <script src="js/ring.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

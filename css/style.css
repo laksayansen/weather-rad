@@ -1,0 +1,579 @@
+/* =========================================================
+   weather.rad — styles
+
+   The frame stays the same: pure black, quiet type, thin lines.
+   Three things change it:
+     - the weather edits the photos and the motion (set in JS)
+     - the city sets the typeface of its name (theme.js)
+     - the music sets --accent, the highlight colour (theme.js)
+   ========================================================= */
+
+/* Registered so the accent colour can fade between styles of music. */
+@property --accent {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #ECEBE7;
+}
+
+:root {
+  --black: #000000;
+  --ink: #ECEBE7;
+  --dim: #8C8B86;
+  --line: #262626;
+  --control: #3A3A3A;
+  --accent: #ECEBE7;
+
+  --ui-font: "Familjen Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* Set per city by theme.js */
+  --display-font: var(--ui-font);
+  --display-weight: 600;
+  --display-spacing: -0.02em;
+  --display-transform: none;
+
+  --dial-w: 600px;
+  --dial-h: 360px;
+  --grain: 0.06;
+
+  transition: --accent 0.9s ease;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body { margin: 0; }
+
+body {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 600px;
+  background: var(--black);
+  color: var(--ink);
+  font-family: var(--ui-font);
+  font-size: 15px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+button { font: inherit; color: inherit; }
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* ---------- Top bar ---------- */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 22px 32px 10px;
+  position: relative;
+  z-index: 5;
+}
+
+.wordmark {
+  color: var(--ink);
+  text-decoration: none;
+  font-family: var(--ui-font);
+  font-weight: 700;
+  font-size: 23px;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+
+/* The dot works like an on-air light */
+.wordmark-dot { transition: color 0.4s ease; }
+.is-playing .wordmark-dot,
+.is-tuning .wordmark-dot { color: var(--accent); }
+.is-tuning .wordmark-dot { animation: blink 0.6s steps(2) infinite; }
+
+.status {
+  margin: 0;
+  flex: 1;
+  text-align: center;
+  color: var(--dim);
+  font-size: 13px;
+}
+
+.nav { display: flex; gap: 26px; }
+
+.nav-link {
+  background: none;
+  border: 0;
+  padding: 6px 2px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.nav-link:hover { color: var(--accent); }
+
+/* ---------- Stage ---------- */
+.stage {
+  position: relative;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.stage.is-dragging { cursor: grabbing; }
+
+/* The chosen city's photo, faded behind the dial */
+.backdrop {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  opacity: 0;
+  -webkit-mask-image: radial-gradient(ellipse 34% 40% at 50% 50%, #000 20%, transparent 100%);
+  mask-image: radial-gradient(ellipse 34% 40% at 50% 50%, #000 20%, transparent 100%);
+  transition: opacity 0.6s ease, filter 1.4s ease;
+}
+.backdrop.is-visible { opacity: 0.32; }
+
+.ring {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+/* ---------- Photo tiles ---------- */
+.tile {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 0;
+  border: 0;
+  background: #000;
+  overflow: hidden;
+  cursor: pointer;
+  transform-origin: center;
+  will-change: transform;
+}
+
+.tile-media {
+  position: absolute;
+  inset: 0;
+  /* Placeholder when there's no photo yet: tinted by the city's temperature */
+  background: radial-gradient(130% 100% at 25% 15%,
+              color-mix(in srgb, var(--temp-color, #555) 45%, #000) 0%, #050505 75%);
+  filter: saturate(0.15) brightness(0.7);
+  transition: filter 1.4s ease, opacity 0.6s ease;
+}
+
+.tile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  -webkit-user-drag: none;
+}
+
+.has-selection .tile:not(.is-selected) .tile-media { opacity: 0.7; }
+
+.tile.is-selected {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 4px;
+}
+
+.tile-cap {
+  position: absolute;
+  inset: auto 0 0 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 6px 7px;
+  font-size: 11px;
+  line-height: 1.2;
+  color: #fff;
+  text-align: left;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+}
+
+.tile-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.tile-temp {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* No photo yet: name on top, temperature underneath */
+.tile.no-photo .tile-cap {
+  inset: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+.tile.no-photo .tile-name {
+  flex: none;
+  white-space: normal;
+}
+.tile:hover .tile-name,
+.tile:focus-visible .tile-name,
+.tile.is-selected .tile-name,
+.tile.no-photo .tile-name { opacity: 1; }
+
+.tile.no-photo .tile-name {
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: -0.01em;
+}
+
+.tile-temp:not(:empty)::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: var(--temp-color, #666);
+  vertical-align: 1px;
+}
+
+/* ---------- Weather layer ---------- */
+.sky {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* ---------- Dial ---------- */
+.dial {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 3;
+  width: var(--dial-w);
+  max-width: 92%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+  pointer-events: none;
+  text-shadow: 0 0 28px #000, 0 0 10px #000;
+}
+
+.glyph {
+  width: 64px;
+  height: 26px;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.2;
+  overflow: visible;
+}
+.orbit { transform-box: fill-box; transform-origin: center; }
+.is-playing .orbit-2 { animation: breathe 2.6s ease-in-out infinite; }
+.is-playing .orbit-3 { animation: breathe 2.6s ease-in-out infinite reverse; }
+.is-tuning .orbit-2,
+.is-tuning .orbit-3 { animation: breathe 0.5s ease-in-out infinite; }
+
+@keyframes breathe {
+  50% { transform: scaleX(0.35); }
+}
+
+.freq {
+  margin: 0;
+  color: var(--accent);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+.city {
+  margin: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  font-family: var(--display-font);
+  font-weight: var(--display-weight);
+  letter-spacing: var(--display-spacing);
+  text-transform: var(--display-transform);
+  font-size: clamp(40px, 7.2vw, 112px);
+  line-height: var(--display-leading, 1);
+  padding: 0 0.06em 0.1em;   /* room for descenders like the y in Tokyo */
+}
+
+.conditions {
+  margin: 4px 0 0;
+  max-width: 44ch;
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.rule {
+  margin: 0;
+  max-width: 44ch;
+  font-size: 14px;
+  color: var(--accent);
+}
+
+/* ---------- Player ---------- */
+.player {
+  position: relative;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    "station controls levels"
+    "moods   moods    moods";
+  align-items: center;
+  gap: 14px 28px;
+  padding: 16px 32px 20px;
+  border-top: 1px solid var(--line);
+  background: var(--black);
+}
+
+.station {
+  grid-area: station;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.station-text { min-width: 0; }
+
+.onair {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--control);
+}
+.is-playing .onair {
+  background: var(--accent);
+  box-shadow: 0 0 12px var(--accent);
+  animation: pulse 1.8s ease-in-out infinite;
+}
+.is-tuning .onair {
+  background: var(--accent);
+  animation: blink 0.6s steps(2) infinite;
+}
+
+@keyframes pulse { 50% { opacity: 0.45; } }
+@keyframes blink { 50% { opacity: 0; } }
+
+.station-name,
+.station-meta {
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.station-name { font-size: 16px; font-weight: 600; }
+.station-meta { font-size: 13px; color: var(--dim); }
+
+.controls {
+  grid-area: controls;
+  display: flex;
+  gap: 28px;
+}
+
+/* Buttons and music choices are underlined text, not boxes */
+.btn,
+.chip {
+  padding: 6px 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  cursor: pointer;
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 6px;
+  text-decoration-color: var(--control);
+  transition: color 0.2s ease, text-decoration-color 0.2s ease;
+}
+
+.btn { font-size: 15px; color: var(--ink); }
+.btn:hover:not(:disabled) { color: var(--accent); text-decoration-color: var(--accent); }
+.btn:disabled { opacity: 0.35; cursor: default; }
+.btn.needs-press,
+.btn.needs-press:hover {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+}
+
+.levels {
+  grid-area: levels;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  font-size: 13px;
+  color: var(--dim);
+}
+
+.volume,
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.levels input { accent-color: var(--accent); }
+.levels input[type="range"] { width: 110px; }
+
+.moods {
+  grid-area: moods;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 22px;
+}
+
+.moods-label {
+  font-size: 13px;
+  color: var(--dim);
+}
+
+.chip { font-size: 14px; color: var(--dim); }
+.chip:hover { color: var(--ink); text-decoration-color: var(--dim); }
+.chip[aria-pressed="true"] {
+  color: var(--accent);
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+}
+
+/* ---------- About + Credits panels ---------- */
+.panel {
+  width: min(620px, 92vw);
+  max-height: 86vh;
+  padding: 32px 34px 28px;
+  color: var(--ink);
+  background: var(--black);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow-y: auto;
+}
+.panel::backdrop {
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(6px);
+}
+
+.panel h2 {
+  margin: 0 0 14px;
+  font-weight: 700;
+  font-size: 30px;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+.panel h3 {
+  margin: 26px 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--accent);
+}
+.panel p { margin: 0 0 12px; max-width: 62ch; }
+.panel a { color: var(--ink); text-underline-offset: 3px; }
+.panel .fine { color: var(--dim); font-size: 14px; }
+.panel form { margin-top: 22px; }
+
+.mapping {
+  display: grid;
+  grid-template-columns: 9em 1fr;
+  gap: 10px 18px;
+  margin: 0 0 18px;
+}
+.mapping dt { color: var(--dim); }
+.mapping dd { margin: 0; }
+
+.credit-list {
+  margin: 0;
+  padding-left: 1.1em;
+  color: var(--ink);
+}
+.credit-list li { margin-bottom: 4px; }
+
+/* ---------- Grain (stronger for low-quality streams) ---------- */
+.grain {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  opacity: var(--grain);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.6 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  transition: opacity 1s ease;
+}
+
+/* ---------- Phones and small windows ---------- */
+@media (max-width: 699px) {
+  body {
+    height: auto;
+    min-height: 100dvh;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  .topbar {
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    padding: 16px 18px 6px;
+  }
+  .wordmark { font-size: 19px; }
+  .status {
+    order: 3;
+    flex-basis: 100%;
+    text-align: left;
+    font-size: 12px;
+  }
+  .nav { gap: 18px; }
+
+  .stage { height: 64svh; min-height: 440px; }
+
+  .conditions { font-size: 14px; }
+  .rule { font-size: 13px; }
+
+  .player {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "station"
+      "controls"
+      "levels"
+      "moods";
+    gap: 14px;
+    padding: 16px 18px 22px;
+  }
+  .levels { justify-content: space-between; }
+  .levels input[type="range"] { width: 120px; }
+
+  .moods {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin: 0 -18px;
+    padding: 0 18px 4px;
+    scrollbar-width: none;
+  }
+  .chip { flex: none; }
+
+  .mapping { grid-template-columns: 1fr; gap: 2px; }
+  .mapping dd { margin-bottom: 10px; }
+}
+
+@media (max-height: 640px) and (min-width: 700px) {
+  body { min-height: 560px; overflow-y: auto; }
+  .conditions { font-size: 14px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+}
