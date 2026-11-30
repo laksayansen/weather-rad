@@ -1,17 +1,3 @@
-/* =========================================================
-   cities.js
-   The 19 cities on the dial, ordered west to east.
-
-   Each city's FM frequency is worked out from its longitude,
-   so going around the ring is like travelling around the world.
-
-   Each city also has its own typeface, picked for something
-   that city is known for (see `font.why`).
-
-   To add a photo: save it as assets/cities/<slug>.jpg
-   and write who took it in `credit`.
-   ========================================================= */
-
 const CITIES = [
   {
     name: 'Vancouver', country: 'Canada', code: 'CA',
@@ -112,13 +98,11 @@ const CITIES = [
   }
 ];
 
-/* Longitude -180..180 maps onto the FM band 87.5..107.5 in 0.1 steps. */
 function frequencyFor(lon) {
   const step = Math.round(((lon + 180) / 360) * 200);
   return 87.5 + step * 0.1;
 }
 
-/* Add the frequency and image path to every city. */
 for (const city of CITIES) {
   city.freq = frequencyFor(city.lon);
   city.image = `assets/cities/${city.slug}.jpg`;

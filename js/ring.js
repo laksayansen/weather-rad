@@ -1,19 +1,4 @@
-/* =========================================================
-   ring.js
-   The rotating ring of city photos.
-
-   Each photo sits on an ellipse. Every frame, the ring's angle
-   moves a little and each tile is placed with cos/sin.
-   Tiles lower on the ellipse are drawn larger and in front,
-   which gives the ring its depth.
-
-   - Wind speed sets how fast it turns.
-   - Drag to spin it; hover to slow it down.
-   - Clicking a photo glides that city to the front.
-   ========================================================= */
-
 const Ring = (() => {
-  // Tile sizes and shapes repeat in this pattern, so the ring feels like a collage.
   const SHAPES = [
     { w: 1.0, ratio: 0.75 }, { w: 0.9, ratio: 1 }, { w: 1.2, ratio: 1.33 },
     { w: 0.85, ratio: 0.8 }, { w: 1.05, ratio: 1 }, { w: 0.95, ratio: 0.75 },
@@ -23,9 +8,9 @@ const Ring = (() => {
 
   let stage, tiles = [];
   let angle = -Math.PI / 2;
-  let speed = 0.06;            // radians per second, set from wind
-  let spin = 0;                // extra speed left over from a drag
-  let target = null;           // angle to glide to after a click
+  let speed = 0.06;            
+  let spin = 0;                
+  let target = null;           
   let hovered = -1;
   let selected = -1;
   let drag = null;
@@ -48,7 +33,6 @@ const Ring = (() => {
           <span class="tile-temp"></span>
         </span>`;
 
-      // No photo yet? Show the city name on a tinted tile instead.
       const img = button.querySelector('img');
       img.addEventListener('error', () => {
         button.classList.add('no-photo');
@@ -73,7 +57,6 @@ const Ring = (() => {
     requestAnimationFrame(frame);
   }
 
-  /* Work out tile sizes and the ellipse from the stage size. */
   function layout() {
     const rect = stage.getBoundingClientRect();
     const w = rect.width, h = rect.height;
@@ -94,8 +77,6 @@ const Ring = (() => {
     geo.cy = h / 2;
     geo.rx = narrow ? w / 2 - maxW / 2 - 6 : Math.min(w * 0.31, w / 2 - maxW / 2 - 12);
     geo.ry = Math.min(h * 0.42, h / 2 - maxH / 2 - 8);
-
-    // Tell the CSS how much empty space is left in the middle for the dial.
     const innerW = Math.max(170, 2 * (geo.rx - maxW / 2) - 24);
     const innerH = Math.max(140, 2 * (geo.ry - maxH / 2) - 16);
     document.documentElement.style.setProperty('--dial-w', `${innerW}px`);
@@ -107,14 +88,13 @@ const Ring = (() => {
     last = now;
 
     if (target !== null) {
-      // Glide toward the chosen city.
       const diff = target - angle;
       angle += diff * Math.min(1, dt * 3.2);
       if (Math.abs(diff) < 0.001) { angle = target; target = null; }
     } else if (!drag) {
       const slowDown = hovered >= 0 ? 0.2 : 1;
       angle += (speed * slowDown + spin) * dt;
-      spin *= Math.pow(0.05, dt);          // drag momentum fades out
+      spin *= Math.pow(0.05, dt);         
       if (Math.abs(spin) < 0.001) spin = 0;
     }
 
@@ -126,18 +106,21 @@ const Ring = (() => {
     const step = (Math.PI * 2) / tiles.length;
     tiles.forEach((tile, i) => {
       const theta = angle + i * step;
-      const depth = (Math.sin(theta) + 1) / 2;   // 0 = back (top), 1 = front (bottom)
+      const depth = (Math.sin(theta) + 1) / 2;  
       let scale = 0.78 + 0.22 * depth;
       if (i === hovered) scale *= 1.08;
 
       const x = geo.cx + geo.rx * Math.cos(theta) - tile.w / 2;
       const y = geo.cy + geo.ry * Math.sin(theta) - tile.h / 2;
       tile.el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
-      tile.el.style.zIndex = i === hovered ? 400 : i === selected ? 300 : Math.round(depth * 200);
+      const z = i === hovered ? 400 : i === selected ? 300 : Math.round(depth * 200);
+      if (tile.z !== z) {
+        tile.el.style.zIndex = z;
+        tile.z = z;
+      }
     });
   }
 
-  /* Drag left/right to spin. Short movements still count as clicks. */
   function setupDrag() {
     stage.addEventListener('pointerdown', event => {
       if (event.button !== 0) return;
@@ -159,7 +142,6 @@ const Ring = (() => {
       }
       if (drag.moved) {
         const dx = event.clientX - drag.lastX;
-        // On the bottom half, dragging right should move tiles right, which means turning backwards.
         const turn = (dx / geo.rx) * (drag.lowerHalf ? -1 : 1);
         angle += turn;
         const now = performance.now();
@@ -183,13 +165,11 @@ const Ring = (() => {
     window.addEventListener('pointercancel', end);
   }
 
-  /* Wind (km/h) → turning speed. Calm air turns slowly; a gale spins it. */
   function setWind(kmh) {
     const degreesPerSecond = Math.min(12, Math.max(1.5, 1.5 + kmh * 0.2));
     speed = (degreesPerSecond * Math.PI) / 180 * (reduceMotion ? 0.25 : 1);
   }
 
-  /* Highlight a city and glide it to the front of the ring. */
   function select(index) {
     selected = index;
     tiles.forEach((tile, i) => {
@@ -198,7 +178,7 @@ const Ring = (() => {
     });
 
     const step = (Math.PI * 2) / tiles.length;
-    const wanted = Math.PI / 2 - index * step;     // straight down = front
+    const wanted = Math.PI / 2 - index * step;    
     let diff = (wanted - angle) % (Math.PI * 2);
     if (diff > Math.PI) diff -= Math.PI * 2;
     if (diff < -Math.PI) diff += Math.PI * 2;
@@ -207,7 +187,6 @@ const Ring = (() => {
     else target = angle + diff;
   }
 
-  /* Give each photo its own city's live weather. */
   function showWeather(list, cities) {
     tiles.forEach((tile, i) => {
       const weather = list[i];

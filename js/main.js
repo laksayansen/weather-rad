@@ -15,7 +15,6 @@ const state = {
   freqShown: null      // frequency on the dial, for the tuning animation
 };
 
-/* ---------- Page elements ---------- */
 const el = {
   stage: document.getElementById('stage'),
   ring: document.getElementById('ring'),
@@ -83,7 +82,6 @@ function applyWeather(index) {
   writeConditions(city, weather);
 }
 
-/* ---------- Choosing a city ---------- */
 function selectCity(index) {
   Sound.ensure();
   Sound.tuneStatic();
@@ -97,7 +95,6 @@ function selectCity(index) {
   el.city.textContent = city.name;
   Theme.applyCity(city);
   fitCityName();
-  // Fit again once this city's typeface has downloaded.
   document.fonts.load(`${city.font.weight} 48px "${city.font.family}"`, city.name)
     .then(fitCityName)
     .catch(() => {});
@@ -106,7 +103,6 @@ function selectCity(index) {
   tune();
 }
 
-/* Pick the music (weather or the person's choice), restyle, and search for stations. */
 function tune() {
   const city = CITIES[state.selected];
   const weather = state.weather[state.selected];
@@ -118,7 +114,6 @@ function tune() {
   Player.tune(city, state.genre);
 }
 
-/* ---------- Dial text ---------- */
 function writeConditions(city, weather) {
   const time = localTime(city);
   if (!weather) {
@@ -141,7 +136,6 @@ function updateClock() {
   if (state.selected >= 0) writeConditions(CITIES[state.selected], state.weather[state.selected]);
 }
 
-/* Roll the frequency number from the old station to the new one. */
 function rollFrequency(to) {
   const from = state.freqShown ?? to - 3;
   state.freqShown = to;
@@ -157,7 +151,6 @@ function rollFrequency(to) {
   requestAnimationFrame(step);
 }
 
-/* Shrink the city name until it fits the empty middle of the ring. */
 function fitCityName() {
   el.city.style.fontSize = '';
   const maxWidth = el.city.parentElement.clientWidth;
@@ -168,7 +161,6 @@ function fitCityName() {
   }
 }
 
-/* The chosen city's photo, large and faded, behind the dial. */
 function setBackdrop(index, weather) {
   const city = CITIES[index];
   const image = Ring.hasPhoto(index)
@@ -186,7 +178,6 @@ function setBackdrop(index, weather) {
   el.backdrop.style.filter = photoFilterFor(weather);
 }
 
-/* ---------- Player ---------- */
 function setupPlayer() {
   let savedVolume = 0.8;
   try { savedVolume = parseFloat(localStorage.getItem('wr-volume')) || 0.8; } catch (e) { /* storage blocked */ }
@@ -271,7 +262,6 @@ function setPlayState(mode) {
   document.body.classList.toggle('is-tuning', mode === 'tuning');
 }
 
-/* Explain where the station came from, especially when the fallback was used. */
 function describeStation(station) {
   const city = CITIES[state.selected];
   const genre = GENRES[state.genre].label.toLowerCase();
@@ -315,12 +305,10 @@ function updateMoodChips() {
   });
 }
 
-/* ---------- About + Credits ---------- */
 function setupDialogs() {
   document.querySelectorAll('[data-open]').forEach(button => {
     button.addEventListener('click', () => document.getElementById(button.dataset.open).showModal());
   });
-  // Click outside the panel to close it.
   document.querySelectorAll('dialog').forEach(dialog => {
     dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
   });
@@ -338,7 +326,6 @@ function buildCredits() {
   }
 }
 
-/* ---------- Time helpers ---------- */
 function localTime(city) {
   return new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: city.tz }).format(new Date());
 }
