@@ -9,121 +9,146 @@
 
 /* Each style of music: search tags + the accent colour it gives the site. */
 const GENRES = {
-  pop:       { label: 'Pop',       tags: ['pop', 'top 40', 'dance'],          accent: '#FF5BA7' },
-  jazz:      { label: 'Jazz',      tags: ['jazz', 'blues', 'soul'],           accent: '#E8A33D' },
-  indie:     { label: 'Indie',     tags: ['indie', 'alternative'],            accent: '#7FD1B9' },
-  ambient:   { label: 'Ambient',   tags: ['ambient', 'chillout', 'downtempo'], accent: '#9DB7FF' },
-  classical: { label: 'Classical', tags: ['classical', 'piano', 'orchestra'], accent: '#F1E6C8' },
-  rock:      { label: 'Rock',      tags: ['rock', 'metal', 'punk'],           accent: '#FF3B2F' },
-  lounge:    { label: 'Lounge',    tags: ['lounge', 'chillout', 'lofi'],      accent: '#C98BFF' }
+  pop:       { label: 'Pop',       tags: ['pop', 'top 40', 'hits'],              accent: '#FF6FB5' },
+  jazz:      { label: 'Jazz',      tags: ['jazz', 'smooth jazz', 'blues'],       accent: '#F2A93B' },
+  indie:     { label: 'Indie',     tags: ['indie', 'alternative', 'indie rock'], accent: '#6FD6B4' },
+  ambient:   { label: 'Ambient',   tags: ['ambient', 'chillout', 'downtempo'],   accent: '#8FB2FF' },
+  classical: { label: 'Classical', tags: ['classical', 'orchestra', 'piano'],    accent: '#EDE3C6' },
+  rock:      { label: 'Rock',      tags: ['rock', 'classic rock', 'hard rock'],  accent: '#FF4433' },
+  lounge:    { label: 'Lounge',    tags: ['lounge', 'lofi', 'chill'],            accent: '#C38CFF' }
 };
 
-/* The rule: which weather plays which music. */
+/* ---------- The rule: weather picks the music ----------
+   clear day = pop, clear night = lounge, cloudy = indie,
+   fog = ambient, rain = jazz, snow = classical, storm = rock */
+const WEATHER_TO_MUSIC = {
+  cloudy: 'indie',
+  fog: 'ambient',
+  rain: 'jazz',
+  snow: 'classical',
+  storm: 'rock'
+};
+
 function genreFor(weather) {
   if (!weather) return 'indie';
   if (weather.category === 'clear') return weather.isDay ? 'pop' : 'lounge';
-  const rules = { cloudy: 'indie', fog: 'ambient', rain: 'jazz', snow: 'classical', storm: 'rock' };
-  return rules[weather.category] || 'indie';
+  return WEATHER_TO_MUSIC[weather.category] || 'indie';
 }
 
-/* Words for the dial, e.g. "Rain, so it's tuned to jazz." */
+/* Words for the dial, using the live description.
+   For example "Light rain, so it's tuned to jazz." */
 function weatherReason(weather) {
   if (!weather) return 'Weather is still loading,';
-  if (weather.category === 'clear') return weather.isDay ? 'Clear skies,' : 'A clear night,';
-  const reasons = { cloudy: 'Clouds overhead,', fog: 'Fog,', rain: 'Rain,', snow: 'Snow,', storm: 'A storm,' };
-  return reasons[weather.category];
+  const words = weather.description.charAt(0).toUpperCase() + weather.description.slice(1);
+  if (weather.category === 'clear' && !weather.isDay) return `${words} tonight,`;
+  return `${words},`;
 }
 
-/* ---------- Station search ---------- */
+/* ---------- Talking to Radio Browser ----------
+   Radio Browser runs on several mirror servers. Their guide asks
+   apps to pick one at random, and to try another if it's down. */
+const RadioBrowser = (() => {
+  const SERVERS = [
+    'https://de1.api.radio-browser.info',
+    'https://de2.api.radio-browser.info',
+    'https://nl1.api.radio-browser.info',
+    'https://at1.api.radio-browser.info'
+  ];
+  let first = Math.floor(Math.random() * SERVERS.length);
 
-// Radio Browser runs on several mirror servers. If one is down, try the next.
-const RADIO_SERVERS = [
-  'https://de1.api.radio-browser.info',
-  'https://nl1.api.radio-browser.info',
-  'https://at1.api.radio-browser.info'
-];
-let serverIndex = 0;
+  async function search(params) {
+    const query = new URLSearchParams({
+      hidebroken: 'true',       // skip stations that failed Radio Browser's own check
+      order: 'clickcount',      // most listened first
+      reverse: 'true',
+      limit: '50',
+      ...params
+    });
 
-async function fetchWithTimeout(url, ms) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), ms);
-  try {
-    return await fetch(url, { signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function radioRequest(params) {
-  const query = new URLSearchParams({
-    hidebroken: 'true',     // skip stations that failed Radio Browser's own check
-    order: 'clickcount',    // most-listened first
-    reverse: 'true',
-    limit: '40',
-    ...params
-  });
-
-  for (let i = 0; i < RADIO_SERVERS.length; i++) {
-    const server = RADIO_SERVERS[(serverIndex + i) % RADIO_SERVERS.length];
-    try {
-      const response = await fetchWithTimeout(`${server}/json/stations/search?${query}`, 7000);
-      if (response.ok) {
-        serverIndex = (serverIndex + i) % RADIO_SERVERS.length;
-        return await response.json();
+    for (let tries = 0; tries < SERVERS.length; tries++) {
+      const server = SERVERS[(first + tries) % SERVERS.length];
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 7000);
+      try {
+        const response = await fetch(`${server}/json/stations/search?${query}`, { signal: controller.signal });
+        if (response.ok) {
+          first = (first + tries) % SERVERS.length;   // remember the server that worked
+          return await response.json();
+        }
+      } catch (error) {
+        // this server is down or slow, so try the next one
+      } finally {
+        clearTimeout(timer);
       }
-    } catch (error) {
-      // try the next server
     }
+    throw new Error('No Radio Browser server answered');
   }
-  throw new Error('No Radio Browser server answered');
-}
 
-/* A station is usable if the browser can play it from a secure (https) page. */
-function isPlayable(station) {
-  const url = station.url_resolved || '';
-  const codec = (station.codec || '').toUpperCase();
+  return { search };
+})();
+
+/* A station can only play here if its stream is secure (https),
+   is a normal audio stream, and uses a format every browser plays. */
+const PLAYABLE_FORMATS = ['MP3', 'AAC', 'AAC+'];
+
+function canPlay(station) {
+  const url = (station.url_resolved || '').toLowerCase();
+  const format = (station.codec || '').toUpperCase();
   return url.startsWith('https://') &&
          !station.hls &&
-         ['MP3', 'AAC', 'AAC+'].includes(codec);
+         !/\.(m3u8?|pls)(\?|$)/.test(url) &&
+         PLAYABLE_FORMATS.includes(format);
 }
 
-/*
-  Fallback chain:
-    1. stations in the city's country with a matching tag
-    2. any popular station in that country
-    3. the matching style from anywhere
-  Each station remembers which step found it, so the player can explain it.
-*/
-async function findStations(city, genreKey) {
-  const genre = GENRES[genreKey];
-  const found = [];
-  const seen = new Set();
-  let anyAnswer = false;
+/* ---------- Finding stations: the backup plan ----------
+     Step 1  stations in the city's country playing that style
+     Step 2  any popular station in that country
+     Step 3  that style from anywhere in the world
+   Each step only runs if we still don't have enough stations.
+   Every station remembers which step found it, so the player
+   can explain where it came from. */
+const ENOUGH_STATIONS = 8;
 
-  // Run one step of the chain: several searches at once, keep the playable stations.
-  async function search(paramList, match) {
-    const results = await Promise.allSettled(paramList.map(radioRequest));
-    for (const result of results) {
-      if (result.status !== 'fulfilled') continue;
-      anyAnswer = true;
-      for (const station of result.value) {
-        if (!seen.has(station.stationuuid) && isPlayable(station)) {
-          seen.add(station.stationuuid);
-          found.push({ ...station, match });
-        }
+async function findStations(city, genreKey) {
+  const tags = GENRES[genreKey].tags;
+  const plan = [
+    { match: 'local-genre',  searches: tags.map(tag => ({ countrycode: city.code, tag })) },
+    { match: 'local',        searches: [{ countrycode: city.code }] },
+    { match: 'global-genre', searches: tags.map(tag => ({ tag })) }
+  ];
+
+  const picked = [];
+  const seenIds = new Set();
+  const seenStreams = new Set();
+  let anyServerAnswered = false;
+
+  for (const step of plan) {
+    if (picked.length >= ENOUGH_STATIONS) break;
+
+    // Run all the searches for this step at the same time.
+    const answers = await Promise.allSettled(step.searches.map(RadioBrowser.search));
+    const group = [];
+    for (const answer of answers) {
+      if (answer.status !== 'fulfilled') continue;
+      anyServerAnswered = true;
+      for (const station of answer.value) {
+        // Skip stations we can't play, and the same station listed twice.
+        if (!canPlay(station)) continue;
+        if (seenIds.has(station.stationuuid) || seenStreams.has(station.url_resolved)) continue;
+        seenIds.add(station.stationuuid);
+        seenStreams.add(station.url_resolved);
+        group.push({ ...station, match: step.match });
       }
     }
+
+    // Keep the 12 most popular from this step, in a random order,
+    // so "Next station" feels fresh every time.
+    group.sort((a, b) => (b.clickcount || 0) - (a.clickcount || 0));
+    picked.push(...shuffle(group.slice(0, 12)));
   }
 
-  await search(genre.tags.map(tag => ({ countrycode: city.code, tag })), 'local-genre');
-  if (found.length < 6) await search([{ countrycode: city.code }], 'local');
-  if (found.length < 6) await search(genre.tags.map(tag => ({ tag })), 'global-genre');
-
-  if (!anyAnswer) throw new Error('No Radio Browser server answered');
-
-  // Light shuffle inside each group, so "Next station" doesn't always give the same order.
-  const order = ['local-genre', 'local', 'global-genre'];
-  return order.flatMap(match => shuffle(found.filter(s => s.match === match).slice(0, 12)));
+  if (!anyServerAnswered) throw new Error('No Radio Browser server answered');
+  return picked;
 }
 
 function shuffle(list) {
@@ -135,96 +160,157 @@ function shuffle(list) {
   return copy;
 }
 
-/* ---------- Player ---------- */
-
+/* ---------- The player ----------
+   main.js listens for these moments:
+     searching, connecting, playing, buffering,
+     paused, blocked, empty, offline */
 const Player = (() => {
   const audio = document.getElementById('audio');
-  const listeners = {};
-  let queue = [];
-  let position = -1;
-  let tuneId = 0;        // stops an old search from overriding a newer one
-  let attemptId = 0;     // stops an old station's error from skipping the new one
-  let giveUpTimer = null;
+  const CONNECT_LIMIT = 10000;    // a station gets 10 seconds to start playing
 
-  function on(event, handler) { listeners[event] = handler; }
-  function emit(event, data) { if (listeners[event]) listeners[event](data); }
+  const handlers = {};
+  let stations = [];
+  let index = -1;
+  let lastSearch = null;          // the city and style we searched for last
+  let searchNumber = 0;           // goes up with every search, so old results can be ignored
+  let mode = 'idle';              // idle, searching, connecting, playing or paused
+  let watchdog = null;
+  let ranOut = false;
 
+  function on(name, handler) {
+    (handlers[name] = handlers[name] || []).push(handler);
+  }
+
+  function emit(name, data) {
+    (handlers[name] || []).forEach(handler => handler(data));
+  }
+
+  function current() {
+    return stations[index];
+  }
+
+  /* Search for stations for a city and a style, then start playing. */
   async function tune(city, genreKey) {
-    const myId = ++tuneId;
-    stopTimer();
-    audio.pause();
+    const mySearch = ++searchNumber;
+    lastSearch = { city, genreKey };
+    silence();
+    mode = 'searching';
     emit('searching', { city, genreKey });
 
-    let stations = [];
+    let found;
     try {
-      stations = await findStations(city, genreKey);
+      found = await findStations(city, genreKey);
     } catch (error) {
-      if (myId === tuneId) emit('offline', error);
+      if (mySearch === searchNumber) {
+        mode = 'idle';
+        emit('offline', error);
+      }
       return;
     }
-    if (myId !== tuneId) return;   // the person already picked another city
 
-    queue = stations;
-    position = -1;
+    // Someone clicked another city while we were searching, so these results are old.
+    if (mySearch !== searchNumber) return;
+
+    stations = found;
+    index = -1;
+    ranOut = false;
     next();
   }
 
+  /* Play the next station on the list. */
   function next() {
-    stopTimer();
-    position++;
-    if (position >= queue.length) {
+    clearTimeout(watchdog);
+
+    // Out of stations last time? "Next station" searches again.
+    if (ranOut && lastSearch) {
+      tune(lastSearch.city, lastSearch.genreKey);
+      return;
+    }
+
+    index++;
+    const station = stations[index];
+    if (!station) {
+      ranOut = true;
+      mode = 'idle';
+      silence();
       emit('empty');
       return;
     }
 
-    const station = queue[position];
-    const myAttempt = ++attemptId;
+    mode = 'connecting';
     emit('connecting', station);
+    startStream(station);
+  }
 
+  function startStream(station) {
     audio.src = station.url_resolved;
+    startWatchdog();
     audio.play().catch(error => {
-      if (myAttempt !== attemptId) return;
-      if (error.name === 'NotAllowedError') emit('blocked', station);   // browser wants a click first
+      // The browser wants a click before it plays sound.
+      if (error.name === 'NotAllowedError') {
+        clearTimeout(watchdog);
+        mode = 'paused';
+        emit('blocked', station);
+      }
+      // Any other problem shows up as an "error" event below.
     });
-
-    // If the stream hasn't started in 9 seconds, move on.
-    giveUpTimer = setTimeout(() => {
-      if (myAttempt === attemptId) next();
-    }, 9000);
-
-    audio.onplaying = () => {
-      if (myAttempt !== attemptId) return;
-      stopTimer();
-      emit('playing', station);
-    };
-    audio.onerror = () => {
-      if (myAttempt === attemptId) next();
-    };
-    audio.onwaiting = () => {
-      if (myAttempt === attemptId) emit('buffering', station);
-    };
   }
 
-  function stopTimer() {
-    clearTimeout(giveUpTimer);
-    giveUpTimer = null;
+  /* If a station hasn't started (or has frozen) after 10 seconds, move on. */
+  function startWatchdog() {
+    clearTimeout(watchdog);
+    watchdog = setTimeout(() => {
+      if (mode === 'connecting' || mode === 'playing') next();
+    }, CONNECT_LIMIT);
   }
 
-  function togglePlay() {
-    if (audio.paused) {
-      // Live streams: reload so you hear what's on now, not what was buffered.
-      audio.load();
-      audio.play().catch(() => {});
-      return true;
-    }
-    stopTimer();
+  function silence() {
+    clearTimeout(watchdog);
     audio.pause();
-    emit('paused', queue[position]);
-    return false;
+    audio.removeAttribute('src');
+    audio.load();
   }
 
-  function setVolume(value) { audio.volume = value; }
-  function current() { return queue[position]; }
+  /* ---------- What the audio element tells us ---------- */
+  audio.addEventListener('playing', () => {
+    if (mode !== 'connecting' && mode !== 'playing') return;
+    clearTimeout(watchdog);
+    mode = 'playing';
+    emit('playing', current());
+  });
+
+  audio.addEventListener('waiting', () => {
+    if (mode !== 'playing') return;
+    emit('buffering', current());
+    startWatchdog();
+  });
+
+  audio.addEventListener('error', () => {
+    if (mode === 'connecting' || mode === 'playing') next();
+  });
+
+  /* ---------- Buttons ---------- */
+  function togglePlay() {
+    const station = current();
+    if (!station) return false;
+
+    if (mode === 'connecting' || mode === 'playing') {
+      clearTimeout(watchdog);
+      audio.pause();
+      mode = 'paused';
+      emit('paused', station);
+      return false;
+    }
+
+    // Live radio: reconnect so you hear what's on now, not what was saved before the pause.
+    mode = 'connecting';
+    startStream(station);
+    return true;
+  }
+
+  function setVolume(value) {
+    audio.volume = value;
+  }
 
   return { on, tune, next, togglePlay, setVolume, current };
 })();
